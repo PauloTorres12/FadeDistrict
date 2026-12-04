@@ -1,8 +1,8 @@
 'use client';
 
-import { motion, AnimatePresence } from 'framer-motion';
-import { useState, useEffect } from 'react';
-import { Plus, Trash2, Clock, Loader2, ChevronLeft, ChevronRight, Check } from 'lucide-react';
+import { motion } from 'framer-motion';
+import { useState, useEffect, useCallback } from 'react';
+import { Clock, Loader2 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 
 interface Slot {
@@ -45,15 +45,16 @@ const HOURS = Array.from({ length: 17 }, (_, i) => {
 export default function AdminHorarios() {
   const [dates] = useState(getNextTwoWeeks());
   const [selectedDate, setSelectedDate] = useState<Date>(dates[0]);
-  const [slots, setSlots] = useState<Slot[]>([]);
   const [allSlots, setAllSlots] = useState<Slot[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
 
   const dateKey = formatDateKey(selectedDate);
+  const slots = allSlots.filter((s) => s.date === dateKey);
 
-  const fetchAllSlots = async () => {
-    setLoading(true);
+  const fetchAllSlots = useCallback(async (showLoader = false) => {
+    if (showLoader) setLoading(true);
     const startDate = formatDateKey(dates[0]);
     const endDate = formatDateKey(dates[dates.length - 1]);
 
@@ -64,28 +65,32 @@ export default function AdminHorarios() {
       .lte('date', endDate)
       .order('time', { ascending: true });
 
-    if (!error && data) {
+    if (error) {
+      console.error('Error fetching slots:', error);
+      setErrorMsg('No se pudieron cargar los horarios.');
+    } else if (data) {
       setAllSlots(data);
     }
     setLoading(false);
-  };
+  }, [dates]);
 
   useEffect(() => {
-    fetchAllSlots();
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
-
-  useEffect(() => {
-    setSlots(allSlots.filter((s) => s.date === dateKey));
-  }, [dateKey, allSlots]);
+    const timer = setTimeout(() => {
+      fetchAllSlots(false);
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [fetchAllSlots]);
 
   const addSlot = async (time: string) => {
     setSaving(true);
+    setErrorMsg('');
     const { error } = await supabase
       .from('available_slots')
       .insert({ date: dateKey, time, is_booked: false });
 
     if (error) {
       console.error('Error adding slot:', error);
+      setErrorMsg('No se pudo habilitar el horario. Verificá tu sesión o los permisos en Supabase.');
     }
     await fetchAllSlots();
     setSaving(false);
@@ -93,6 +98,7 @@ export default function AdminHorarios() {
 
   const removeSlot = async (id: string) => {
     setSaving(true);
+    setErrorMsg('');
     const { error } = await supabase
       .from('available_slots')
       .delete()
@@ -100,6 +106,7 @@ export default function AdminHorarios() {
 
     if (error) {
       console.error('Error removing slot:', error);
+      setErrorMsg('No se pudo quitar el horario. Verificá tu sesión o los permisos en Supabase.');
     }
     await fetchAllSlots();
     setSaving(false);
@@ -186,6 +193,12 @@ export default function AdminHorarios() {
           </div>
           {saving && <Loader2 size={20} className="animate-spin text-black/30" />}
         </div>
+
+        {errorMsg && (
+          <div className="bg-red-50 border border-red-100 p-3 mb-6 text-center">
+            <p className="text-xs text-red-500 font-[family-name:var(--font-space)]">{errorMsg}</p>
+          </div>
+        )}
 
         <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-3">
           {HOURS.map((hour) => {

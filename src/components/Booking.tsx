@@ -1,7 +1,7 @@
 'use client';
 
 import { motion, AnimatePresence } from 'framer-motion';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef, useCallback, useSyncExternalStore } from 'react';
 import { ChevronLeft, ChevronRight, Clock, Check, Loader2 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 
@@ -13,6 +13,8 @@ interface AvailableSlot {
   time: string;
   is_booked: boolean;
 }
+
+const emptySubscribe = () => () => {};
 
 function getDaysInMonth(year: number, month: number) {
   return new Date(year, month + 1, 0).getDate();
@@ -26,84 +28,136 @@ function formatDateKey(year: number, month: number, day: number): string {
   return `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }
 
+function getCurrentTimeHHMM(now: Date): string {
+  return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+}
+
 export default function Booking() {
+  const isClient = useSyncExternalStore(emptySubscribe, () => true, () => false);
+  const initialNow = new Date();
+
   const [step, setStep] = useState<BookingStep>('date');
-  const [currentMonth, setCurrentMonth] = useState(3);
-  const [currentYear, setCurrentYear] = useState(2026);
+  const [currentMonth, setCurrentMonth] = useState(initialNow.getMonth());
+  const [currentYear, setCurrentYear] = useState(initialNow.getFullYear());
   const [selectedDate, setSelectedDate] = useState<number | null>(null);
   const [selectedTime, setSelectedTime] = useState<string | null>(null);
   const [selectedSlotId, setSelectedSlotId] = useState<string | null>(null);
-  const [today, setToday] = useState(new Date(2026, 3, 7));
 
   // Client info
   const [clientName, setClientName] = useState('');
   const [clientPhone, setClientPhone] = useState('');
   const [phoneError, setPhoneError] = useState('');
   const [spamError, setSpamError] = useState('');
+  const [bookingError, setBookingError] = useState('');
 
   // Slots from Supabase
   const [availableSlots, setAvailableSlots] = useState<AvailableSlot[]>([]);
   const [loadingSlots, setLoadingSlots] = useState(false);
   const [datesWithSlots, setDatesWithSlots] = useState<Set<string>>(new Set());
 
+  const selectedDateKeyRef = useRef<string | null>(null);
+  const stepRef = useRef<BookingStep>(step);
+
   useEffect(() => {
+    stepRef.current = step;
+  }, [step]);
+
+  useEffect(() => {
+    selectedDateKeyRef.current = selectedDate
+      ? formatDateKey(currentYear, currentMonth, selectedDate)
+      : null;
+  }, [selectedDate, currentMonth, currentYear]);
+
+  const fetchDatesWithSlots = useCallback(async () => {
     const now = new Date();
-    setToday(now);
-    setCurrentMonth(now.getMonth());
-    setCurrentYear(now.getFullYear());
-  }, []);
+    const todayKey = formatDateKey(now.getFullYear(), now.getMonth(), now.getDate());
+    const nowTime = getCurrentTimeHHMM(now);
+    const startDate = formatDateKey(currentYear, currentMonth, 1);
+    const endDate = formatDateKey(currentYear, currentMonth, getDaysInMonth(currentYear, currentMonth));
 
-  // Fetch which dates have available slots for the current month view
-  useEffect(() => {
-    const fetchDatesWithSlots = async () => {
-      const startDate = formatDateKey(currentYear, currentMonth, 1);
-      const endDate = formatDateKey(currentYear, currentMonth, getDaysInMonth(currentYear, currentMonth));
+    const { data, error } = await supabase
+      .from('available_slots')
+      .select('date, time')
+      .eq('is_booked', false)
+      .gte('date', startDate)
+      .lte('date', endDate);
 
-      const { data } = await supabase
-        .from('available_slots')
-        .select('date')
-        .eq('is_booked', false)
-        .gte('date', startDate)
-        .lte('date', endDate);
+    if (error || !data) return;
 
-      if (data) {
-        setDatesWithSlots(new Set(data.map((d: { date: string }) => d.date)));
-      }
-    };
-
-    fetchDatesWithSlots();
-
-    // Re-cargar automáticamente los datos si el usuario vuelve a la pestaña
-    const onVisibilityOrFocus = () => {
-      if (document.visibilityState === 'visible') {
-        fetchDatesWithSlots();
-      }
-    };
-    
-    document.addEventListener('visibilitychange', onVisibilityOrFocus);
-    window.addEventListener('focus', onVisibilityOrFocus);
-    
-    return () => {
-      document.removeEventListener('visibilitychange', onVisibilityOrFocus);
-      window.removeEventListener('focus', onVisibilityOrFocus);
-    };
+    const validDates = new Set<string>();
+    for (const row of data as { date: string; time: string }[]) {
+      // Para el día actual, ignorar horarios que ya pasaron
+      if (row.date === todayKey && row.time.slice(0, 5) <= nowTime) continue;
+      validDates.add(row.date);
+    }
+    setDatesWithSlots(validDates);
   }, [currentMonth, currentYear]);
 
-  // Fetch available slots for a specific date
-  const fetchSlotsForDate = async (dateKey: string) => {
-    setLoadingSlots(true);
-    const { data } = await supabase
+  const fetchSlotsForDate = useCallback(async (dateKey: string, silent = false) => {
+    if (!silent) setLoadingSlots(true);
+    const { data, error } = await supabase
       .from('available_slots')
       .select('*')
       .eq('date', dateKey)
       .eq('is_booked', false)
       .order('time', { ascending: true });
 
-    if (data) {
-      setAvailableSlots(data);
+    if (error || !data) {
+      setAvailableSlots([]);
+    } else {
+      const now = new Date();
+      const todayKey = formatDateKey(now.getFullYear(), now.getMonth(), now.getDate());
+      const nowTime = getCurrentTimeHHMM(now);
+      const filtered = (data as AvailableSlot[]).filter(
+        (slot) => dateKey !== todayKey || slot.time.slice(0, 5) > nowTime
+      );
+      setAvailableSlots(filtered);
     }
-    setLoadingSlots(false);
-  };
+    if (!silent) setLoadingSlots(false);
+  }, []);
+
+  // Cargar fechas del mes + actualizar automáticamente en tiempo real y al enfocar la pestaña
+  useEffect(() => {
+    if (!isClient) return;
+
+    const refreshAll = () => {
+      fetchDatesWithSlots();
+      if (stepRef.current === 'time' && selectedDateKeyRef.current) {
+        fetchSlotsForDate(selectedDateKeyRef.current, true);
+      }
+    };
+
+    const initialTimer = setTimeout(refreshAll, 0);
+
+    const onVisibilityOrFocus = () => {
+      if (document.visibilityState === 'visible') {
+        refreshAll();
+      }
+    };
+
+    document.addEventListener('visibilitychange', onVisibilityOrFocus);
+    window.addEventListener('focus', onVisibilityOrFocus);
+
+    const channel = supabase
+      .channel(`booking-slots-${currentYear}-${currentMonth}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'available_slots' },
+        () => {
+          refreshAll();
+        }
+      )
+      .subscribe();
+
+    return () => {
+      clearTimeout(initialTimer);
+      document.removeEventListener('visibilitychange', onVisibilityOrFocus);
+      window.removeEventListener('focus', onVisibilityOrFocus);
+      supabase.removeChannel(channel);
+    };
+  }, [isClient, currentMonth, currentYear, fetchDatesWithSlots, fetchSlotsForDate]);
+
+  const today = isClient ? new Date() : new Date(2026, 0, 1);
 
   const monthNames = [
     'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
@@ -136,6 +190,7 @@ export default function Booking() {
     if (!datesWithSlots.has(dateKey)) return;
 
     setSelectedDate(day);
+    setBookingError('');
     fetchSlotsForDate(dateKey);
     setStep('time');
   };
@@ -143,19 +198,20 @@ export default function Booking() {
   const handleTimeSelect = (slot: AvailableSlot) => {
     setSelectedTime(slot.time.slice(0, 5));
     setSelectedSlotId(slot.id);
+    setBookingError('');
     setStep('info');
   };
 
-  /* Validar teléfono argentino: 10 dígitos (sin +54, sin 0) */
+  /* Validar teléfono argentino (acepta con o sin 0 / +54, entre 8 y 15 dígitos) */
   const isValidPhone = (phone: string) => {
     const digits = phone.replace(/\D/g, '');
-    return digits.length === 10;
+    return digits.length >= 8 && digits.length <= 15;
   };
 
   const handlePhoneChange = (value: string) => {
     setClientPhone(value);
     if (value.trim() && !isValidPhone(value)) {
-      setPhoneError('Ingresá 10 dígitos (ej: 11 1234-5678)');
+      setPhoneError('Ingresá un teléfono válido (ej: 3544 123456 o 11 1234-5678)');
     } else {
       setPhoneError('');
     }
@@ -164,7 +220,10 @@ export default function Booking() {
   const canContinue = clientName.trim().length >= 2 && isValidPhone(clientPhone);
 
   const handleConfirm = async () => {
-    if (!canContinue || !selectedSlotId || !selectedDate) return;
+    if (!canContinue || !selectedSlotId || !selectedDate || step === 'processing') return;
+
+    setBookingError('');
+    setSpamError('');
 
     // --- ANTI-SPAM CHECK ---
     const lastBooking = localStorage.getItem('fade_last_booking');
@@ -181,7 +240,31 @@ export default function Booking() {
 
     const dateKey = formatDateKey(currentYear, currentMonth, selectedDate);
 
-    // Create appointment
+    // 1. Reservar el slot primero de forma condicional para evitar dobles reservas
+    const { data: claimedSlot, error: slotError } = await supabase
+      .from('available_slots')
+      .update({ is_booked: true })
+      .eq('id', selectedSlotId)
+      .eq('is_booked', false)
+      .select('id')
+      .maybeSingle();
+
+    if (slotError) {
+      console.error('Booking slot error:', slotError);
+      setBookingError('No pudimos conectar para confirmar el turno. Intentá nuevamente.');
+      setStep('confirm');
+      return;
+    }
+
+    if (!claimedSlot) {
+      setBookingError('Ese horario acaba de ser reservado o ya no está disponible. Elegí otro horario.');
+      await fetchSlotsForDate(dateKey);
+      fetchDatesWithSlots();
+      setStep('time');
+      return;
+    }
+
+    // 2. Crear el turno
     const { error: aptError } = await supabase
       .from('appointments')
       .insert({
@@ -192,20 +275,21 @@ export default function Booking() {
         status: 'confirmed',
       });
 
-    // Mark slot as booked
-    const { error: slotError } = await supabase
-      .from('available_slots')
-      .update({ is_booked: true })
-      .eq('id', selectedSlotId);
-
-    if (aptError || slotError) {
-      console.error('Booking error:', aptError || slotError);
-      setStep('info');
+    if (aptError) {
+      console.error('Booking appointment error:', aptError);
+      // Revertir el slot si falló crear el turno
+      await supabase
+        .from('available_slots')
+        .update({ is_booked: false })
+        .eq('id', selectedSlotId);
+      setBookingError('Ocurrió un error al registrar tu turno. Intentá nuevamente.');
+      setStep('confirm');
       return;
     }
 
     // Guardar marca de tiempo para anti-spam
     localStorage.setItem('fade_last_booking', Date.now().toString());
+    fetchDatesWithSlots();
 
     await new Promise((resolve) => setTimeout(resolve, 1500));
     setStep('success');
@@ -218,6 +302,9 @@ export default function Booking() {
     setSelectedSlotId(null);
     setClientName('');
     setClientPhone('');
+    setBookingError('');
+    setSpamError('');
+    fetchDatesWithSlots();
   };
 
   const stepVariants = {
@@ -340,8 +427,13 @@ export default function Booking() {
                     <h3 className="text-base md:text-lg font-semibold font-[family-name:var(--font-syne)] mb-1 leading-normal">Elegí el Horario</h3>
                     <p className="text-xs md:text-sm text-black/40">{selectedDate} de {monthNames[currentMonth]}</p>
                   </div>
-                  <button onClick={() => setStep('date')} className="text-xs md:text-sm text-black/35 hover:text-black/70 transition-colors">← Volver</button>
+                  <button onClick={() => { setBookingError(''); fetchDatesWithSlots(); setStep('date'); }} className="text-xs md:text-sm text-black/35 hover:text-black/70 transition-colors">← Volver</button>
                 </div>
+                {bookingError && (
+                  <div className="bg-red-50 border border-red-100 p-3 mb-4 text-center">
+                    <p className="text-xs text-red-500 font-[family-name:var(--font-space)]">{bookingError}</p>
+                  </div>
+                )}
                 {loadingSlots ? (
                   <div className="flex items-center justify-center py-16">
                     <Loader2 size={24} className="animate-spin text-black/20" />
@@ -450,11 +542,13 @@ export default function Booking() {
                 </div>
                 
                 <AnimatePresence>
-                  {spamError && (
+                  {(spamError || bookingError) && (
                     <motion.div initial={{ opacity: 0, height: 0, y: -10 }} animate={{ opacity: 1, height: 'auto', y: 0 }} exit={{ opacity: 0, height: 0 }} className="mb-4 overflow-hidden">
                       <div className="bg-red-50 border border-red-100 p-3 flex flex-col gap-1 items-center justify-center text-center">
-                        <span className="text-red-500 font-semibold text-xs uppercase tracking-wider font-[family-name:var(--font-syne)]">Bloqueo de Seguridad</span>
-                        <p className="text-xs text-red-400/90 font-[family-name:var(--font-space)]">{spamError}</p>
+                        <span className="text-red-500 font-semibold text-xs uppercase tracking-wider font-[family-name:var(--font-syne)]">
+                          {spamError ? 'Bloqueo de Seguridad' : 'No se pudo confirmar'}
+                        </span>
+                        <p className="text-xs text-red-400/90 font-[family-name:var(--font-space)]">{spamError || bookingError}</p>
                       </div>
                     </motion.div>
                   )}
@@ -490,7 +584,13 @@ export default function Booking() {
                 >
                   Caseros 181, Villa Cura Brochero
                 </a>
-                <p className="text-sm text-black text-center" style={{ marginBottom: '8px' }}>¡Te esperamos, {clientName}!</p>
+                <p className="text-sm text-black text-center" style={{ marginBottom: '20px' }}>¡Te esperamos, {clientName}!</p>
+                <button
+                  onClick={resetBooking}
+                  className="text-xs uppercase tracking-[0.15em] text-black/45 hover:text-black transition-colors underline underline-offset-4"
+                >
+                  Volver al calendario
+                </button>
               </motion.div>
             )}
           </AnimatePresence>
