@@ -1,9 +1,16 @@
 'use client';
 
 import { motion, AnimatePresence } from 'framer-motion';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { ChevronLeft, ChevronRight, Clock, User, Loader2, X, ArrowRight, Trash2, Pencil } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import {
+  MONTH_NAMES,
+  DAY_NAMES,
+  getDaysInMonth,
+  getFirstDayOfMonth,
+  formatDateKey,
+} from '@/lib/dates';
 
 interface Appointment {
   id: string;
@@ -19,22 +26,6 @@ interface AvailableSlot {
   date: string;
   time: string;
   is_booked: boolean;
-}
-
-const monthNames = [
-  'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
-  'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre',
-];
-const dayNames = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
-
-function getDaysInMonth(year: number, month: number) {
-  return new Date(year, month + 1, 0).getDate();
-}
-function getFirstDayOfMonth(year: number, month: number) {
-  return new Date(year, month, 1).getDay();
-}
-function formatDateKey(year: number, month: number, day: number): string {
-  return `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }
 
 export default function AdminAgenda() {
@@ -66,7 +57,7 @@ export default function AdminAgenda() {
   const todayMonth = now.getMonth();
   const todayYear = now.getFullYear();
 
-  const fetchAppointments = async () => {
+  const fetchAppointments = useCallback(async () => {
     if (!dateKey) return;
     setLoading(true);
     const { data, error } = await supabase
@@ -77,11 +68,15 @@ export default function AdminAgenda() {
     if (!error && data) setAppointments(data);
     else setAppointments([]);
     setLoading(false);
-  };
+  }, [dateKey]);
 
   useEffect(() => {
-    if (dateKey) fetchAppointments();
-  }, [dateKey]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!dateKey) return;
+    const timer = setTimeout(() => {
+      void fetchAppointments();
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [dateKey, fetchAppointments]);
 
   const nextMonth = () => {
     if (currentMonth === 11) { setCurrentMonth(0); setCurrentYear(currentYear + 1); }
@@ -209,11 +204,11 @@ export default function AdminAgenda() {
       <div className="glass-card p-5 md:p-12 mb-8">
         <div className="flex items-center justify-between mb-6">
           <button onClick={prevMonth} className="p-2 text-black/30 hover:text-black/70 transition-colors"><ChevronLeft size={18} /></button>
-          <h3 className="text-sm font-semibold font-[family-name:var(--font-syne)]">{monthNames[currentMonth]} {currentYear}</h3>
+          <h3 className="text-sm font-semibold font-[family-name:var(--font-syne)]">{MONTH_NAMES[currentMonth]} {currentYear}</h3>
           <button onClick={nextMonth} className="p-2 text-black/30 hover:text-black/70 transition-colors"><ChevronRight size={18} /></button>
         </div>
         <div className="grid grid-cols-7 gap-2 mb-4">
-          {dayNames.map((d) => (
+          {DAY_NAMES.map((d) => (
             <div key={d} className="text-center text-[10px] text-black/25 uppercase tracking-wider py-1">{d}</div>
           ))}
         </div>
@@ -239,7 +234,7 @@ export default function AdminAgenda() {
       {selectedDate && (
         <div className="glass-card p-5 md:p-12">
           <h3 className="text-sm md:text-lg font-semibold font-[family-name:var(--font-syne)] mb-1">
-            {dayNames[new Date(currentYear, currentMonth, selectedDate).getDay()]} {selectedDate} de {monthNames[currentMonth]}
+            {DAY_NAMES[new Date(currentYear, currentMonth, selectedDate).getDay()]} {selectedDate} de {MONTH_NAMES[currentMonth]}
           </h3>
           <p className="text-xs text-black/30 mb-6">
             {appointments.length} turno{appointments.length !== 1 ? 's' : ''} reservado{appointments.length !== 1 ? 's' : ''}
@@ -351,12 +346,12 @@ export default function AdminAgenda() {
                         <div className="flex items-center justify-between mb-4">
                           <button onClick={() => { if (moveMonth === 0) { setMoveMonth(11); setMoveYear(moveYear - 1); } else setMoveMonth(moveMonth - 1); }}
                             className="p-1 text-black/30 hover:text-black/70"><ChevronLeft size={16} /></button>
-                          <span className="text-xs font-medium font-[family-name:var(--font-space)]">{monthNames[moveMonth]} {moveYear}</span>
+                          <span className="text-xs font-medium font-[family-name:var(--font-space)]">{MONTH_NAMES[moveMonth]} {moveYear}</span>
                           <button onClick={() => { if (moveMonth === 11) { setMoveMonth(0); setMoveYear(moveYear + 1); } else setMoveMonth(moveMonth + 1); }}
                             className="p-1 text-black/30 hover:text-black/70"><ChevronRight size={16} /></button>
                         </div>
                         <div className="grid grid-cols-7 gap-1 mb-2">
-                          {dayNames.map((d) => (<div key={d} className="text-center text-[9px] text-black/20 py-1">{d}</div>))}
+                          {DAY_NAMES.map((d) => (<div key={d} className="text-center text-[9px] text-black/20 py-1">{d}</div>))}
                         </div>
                         <div className="grid grid-cols-7 gap-1">
                           {Array.from({ length: moveFirstDay }).map((_, i) => (<div key={`me-${i}`} />))}
@@ -385,7 +380,7 @@ export default function AdminAgenda() {
                       <>
                         <div className="flex items-center justify-between mb-4">
                           <h4 className="text-xs font-medium font-[family-name:var(--font-syne)]">
-                            {moveDay} de {monthNames[moveMonth]} — Horarios libres
+                            {moveDay} de {MONTH_NAMES[moveMonth]} — Horarios libres
                           </h4>
                           <button onClick={() => { setMoveDay(null); setAvailableSlots([]); }} className="text-[11px] text-black/35 hover:text-black/70">← Volver</button>
                         </div>

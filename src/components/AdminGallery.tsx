@@ -2,6 +2,7 @@
 
 import { motion } from 'framer-motion';
 import { useState, useEffect, useRef, useCallback } from 'react';
+import NextImage from 'next/image';
 import { Plus, Loader2, Film, Check, X } from 'lucide-react';
 import Cropper, { Area } from 'react-easy-crop';
 import { supabase } from '@/lib/supabase';
@@ -69,8 +70,8 @@ export default function AdminGallery() {
     ? BENTO_LAYOUT.find(l => l.position === activePosition)?.cropAspect || 1
     : 1;
 
-  const fetchGallery = async () => {
-    setLoading(true);
+  const fetchGallery = useCallback(async (showLoader = false) => {
+    if (showLoader) setLoading(true);
     const { data } = await supabase
       .from('gallery_items')
       .select('*')
@@ -78,9 +79,14 @@ export default function AdminGallery() {
 
     if (data) setSlots(data);
     setLoading(false);
-  };
+  }, []);
 
-  useEffect(() => { fetchGallery(); }, []);
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      void fetchGallery(false);
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [fetchGallery]);
 
   const getSlotForPosition = (pos: number) => slots.find(s => s.position === pos);
 
@@ -223,10 +229,12 @@ export default function AdminGallery() {
                     muted loop playsInline autoPlay
                   />
                 ) : (
-                  <img
+                  <NextImage
                     src={slot.src_url}
                     alt={slot.alt}
-                    className="absolute inset-0 w-full h-full object-cover"
+                    fill
+                    sizes="(max-width: 768px) 50vw, 33vw"
+                    className="object-cover"
                   />
                 )
               ) : (

@@ -2,13 +2,15 @@
 
 import { motion, AnimatePresence } from 'framer-motion';
 import { useState, useEffect } from 'react';
+import Link from 'next/link';
 import {
   Calendar, Upload, LogOut, Clock,
-  ChevronLeft, Loader2
+  ChevronLeft, Loader2, MapPin
 } from 'lucide-react';
 import AdminAgenda from './AdminAgenda';
 import AdminHorarios from './AdminHorarios';
 import AdminGallery from './AdminGallery';
+import AdminLocation from './AdminLocation';
 import { supabase } from '@/lib/supabase';
 
 export default function AdminDashboard() {
@@ -16,7 +18,7 @@ export default function AdminDashboard() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loginError, setLoginError] = useState('');
-  const [activeTab, setActiveTab] = useState<'schedule' | 'horarios' | 'gallery'>('schedule');
+  const [activeTab, setActiveTab] = useState<'schedule' | 'horarios' | 'gallery' | 'location'>('schedule');
   const [authLoading, setAuthLoading] = useState(true);
 
   useEffect(() => {
@@ -41,7 +43,6 @@ export default function AdminDashboard() {
         await supabase.from('appointments').delete().lt('date', cutoffString);
         // Borrar horarios viejos
         await supabase.from('available_slots').delete().lt('date', cutoffString);
-        console.log('Limpieza automática: registros anteriores a', cutoffString, 'eliminados.');
       } catch (e) {
         console.error('Error en limpieza automática:', e);
       }
@@ -84,9 +85,9 @@ export default function AdminDashboard() {
     return (
       <div className="min-h-screen bg-white flex items-center justify-center p-4">
         <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6 }} className="glass-card p-8 md:p-12 w-full max-w-sm">
-          <a href="/" className="flex items-center gap-2 text-black/25 hover:text-black/50 transition-colors text-xs mb-8">
+          <Link href="/" className="flex items-center gap-2 text-black/25 hover:text-black/50 transition-colors text-xs mb-8">
             <ChevronLeft size={14} />Volver al sitio
-          </a>
+          </Link>
           <div className="flex items-center gap-3 mb-8">
             <div className="w-10 h-10 border border-black/15 flex items-center justify-center">
               <span className="text-sm font-bold font-[family-name:var(--font-syne)]">FD</span>
@@ -125,11 +126,11 @@ export default function AdminDashboard() {
       <div className="border-b border-black/5 bg-white/80 backdrop-blur-xl sticky top-0 z-40">
         <div className="container-fluid flex items-center justify-between h-14">
           <div className="flex items-center gap-3">
-            <a href="/" className="flex items-center gap-2 text-black/25 hover:text-black/50 transition-colors">
+            <Link href="/" className="flex items-center gap-2 text-black/25 hover:text-black/50 transition-colors">
               <div className="w-7 h-7 border border-black/15 flex items-center justify-center">
                 <span className="text-[10px] font-bold font-[family-name:var(--font-syne)]">FD</span>
               </div>
-            </a>
+            </Link>
             <span className="text-xs text-black/15">|</span>
             <span className="text-xs text-black/40 font-[family-name:var(--font-space)]">Panel</span>
           </div>
@@ -163,6 +164,10 @@ export default function AdminDashboard() {
               className={`px-4 md:px-8 py-2.5 md:py-3 text-xs md:text-base font-semibold tracking-wide transition-all duration-300 ${activeTab === 'gallery' ? 'bg-black text-white shadow-md' : 'text-black/50 hover:text-black hover:bg-black/5'}`}>
               <span className="flex items-center gap-1.5 md:gap-2"><Upload size={14} className="md:hidden" /><Upload size={18} className="hidden md:block" />Galería</span>
             </button>
+            <button onClick={() => setActiveTab('location')}
+              className={`px-4 md:px-8 py-2.5 md:py-3 text-xs md:text-base font-semibold tracking-wide transition-all duration-300 ${activeTab === 'location' ? 'bg-black text-white shadow-md' : 'text-black/50 hover:text-black hover:bg-black/5'}`}>
+              <span className="flex items-center gap-1.5 md:gap-2"><MapPin size={14} className="md:hidden" /><MapPin size={18} className="hidden md:block" />Ubicación</span>
+            </button>
           </div>
         </div>
 
@@ -170,6 +175,7 @@ export default function AdminDashboard() {
           {activeTab === 'schedule' && <AdminAgenda />}
           {activeTab === 'horarios' && <AdminHorarios />}
           {activeTab === 'gallery' && <AdminGallery />}
+          {activeTab === 'location' && <AdminLocation />}
         </AnimatePresence>
       </div>
     </div>

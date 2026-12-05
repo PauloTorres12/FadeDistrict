@@ -4,6 +4,15 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useState, useEffect, useRef, useCallback, useSyncExternalStore } from 'react';
 import { ChevronLeft, ChevronRight, Clock, Check, Loader2 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import { DEFAULT_LOCATION, fetchLocationSettings, LocationSettings } from '@/lib/settings';
+import {
+  MONTH_NAMES,
+  DAY_NAMES,
+  getDaysInMonth,
+  getFirstDayOfMonth,
+  formatDateKey,
+  getCurrentTimeHHMM,
+} from '@/lib/dates';
 
 type BookingStep = 'date' | 'time' | 'info' | 'confirm' | 'processing' | 'success';
 
@@ -15,22 +24,6 @@ interface AvailableSlot {
 }
 
 const emptySubscribe = () => () => {};
-
-function getDaysInMonth(year: number, month: number) {
-  return new Date(year, month + 1, 0).getDate();
-}
-
-function getFirstDayOfMonth(year: number, month: number) {
-  return new Date(year, month, 1).getDay();
-}
-
-function formatDateKey(year: number, month: number, day: number): string {
-  return `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-}
-
-function getCurrentTimeHHMM(now: Date): string {
-  return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-}
 
 export default function Booking() {
   const isClient = useSyncExternalStore(emptySubscribe, () => true, () => false);
@@ -54,6 +47,7 @@ export default function Booking() {
   const [availableSlots, setAvailableSlots] = useState<AvailableSlot[]>([]);
   const [loadingSlots, setLoadingSlots] = useState(false);
   const [datesWithSlots, setDatesWithSlots] = useState<Set<string>>(new Set());
+  const [location, setLocation] = useState<LocationSettings>(DEFAULT_LOCATION);
 
   const selectedDateKeyRef = useRef<string | null>(null);
   const stepRef = useRef<BookingStep>(step);
@@ -127,7 +121,10 @@ export default function Booking() {
       }
     };
 
-    const initialTimer = setTimeout(refreshAll, 0);
+    const initialTimer = setTimeout(() => {
+      refreshAll();
+      void fetchLocationSettings().then(setLocation);
+    }, 0);
 
     const onVisibilityOrFocus = () => {
       if (document.visibilityState === 'visible') {
@@ -158,13 +155,6 @@ export default function Booking() {
   }, [isClient, currentMonth, currentYear, fetchDatesWithSlots, fetchSlotsForDate]);
 
   const today = isClient ? new Date() : new Date(2026, 0, 1);
-
-  const monthNames = [
-    'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
-    'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre',
-  ];
-
-  const dayNames = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
 
   const daysInMonth = getDaysInMonth(currentYear, currentMonth);
   const firstDay = getFirstDayOfMonth(currentYear, currentMonth);
@@ -378,11 +368,11 @@ export default function Booking() {
                 <div className="mb-6">
                   <div className="flex items-center justify-between mb-4">
                     <button onClick={prevMonth} className="p-1 hover:bg-black/5 transition-colors"><ChevronLeft size={16} className="text-black/30" /></button>
-                    <span className="text-sm font-medium font-[family-name:var(--font-space)]">{monthNames[currentMonth]} {currentYear}</span>
+                    <span className="text-sm font-medium font-[family-name:var(--font-space)]">{MONTH_NAMES[currentMonth]} {currentYear}</span>
                     <button onClick={nextMonth} className="p-1 hover:bg-black/5 transition-colors"><ChevronRight size={16} className="text-black/30" /></button>
                   </div>
                   <div className="grid grid-cols-7 gap-1 mb-2">
-                    {dayNames.map((d) => (<div key={d} className="text-center text-[10px] text-black/15 py-1">{d}</div>))}
+                    {DAY_NAMES.map((d) => (<div key={d} className="text-center text-[10px] text-black/15 py-1">{d}</div>))}
                   </div>
                   <div className="grid grid-cols-7 gap-1">
                     {Array.from({ length: firstDay }).map((_, i) => (<div key={`empty-${i}`} />))}
@@ -425,7 +415,7 @@ export default function Booking() {
                 <div className="flex items-center justify-between mb-6">
                   <div>
                     <h3 className="text-base md:text-lg font-semibold font-[family-name:var(--font-syne)] mb-1 leading-normal">Elegí el Horario</h3>
-                    <p className="text-xs md:text-sm text-black/40">{selectedDate} de {monthNames[currentMonth]}</p>
+                    <p className="text-xs md:text-sm text-black/40">{selectedDate} de {MONTH_NAMES[currentMonth]}</p>
                   </div>
                   <button onClick={() => { setBookingError(''); fetchDatesWithSlots(); setStep('date'); }} className="text-xs md:text-sm text-black/35 hover:text-black/70 transition-colors">← Volver</button>
                 </div>
@@ -464,7 +454,7 @@ export default function Booking() {
                 <div className="flex items-center justify-between mb-6">
                   <div>
                     <h3 className="text-base md:text-lg font-semibold font-[family-name:var(--font-syne)] mb-1 leading-normal">Tus Datos</h3>
-                    <p className="text-xs md:text-sm text-black/40">{selectedDate} de {monthNames[currentMonth]} · {selectedTime} hs</p>
+                    <p className="text-xs md:text-sm text-black/40">{selectedDate} de {MONTH_NAMES[currentMonth]} · {selectedTime} hs</p>
                   </div>
                   <button onClick={() => setStep('time')} className="text-xs md:text-sm text-black/35 hover:text-black/70 transition-colors">← Volver</button>
                 </div>
@@ -522,7 +512,7 @@ export default function Booking() {
                   )}
                   <div className="flex justify-between items-center px-4 md:px-6 py-4 border-b border-black/5">
                     <span className="text-xs md:text-sm text-black/40">Fecha</span>
-                    <span className="text-sm md:text-base font-medium text-black">{selectedDate} de {monthNames[currentMonth]}, {currentYear}</span>
+                    <span className="text-sm md:text-base font-medium text-black">{selectedDate} de {MONTH_NAMES[currentMonth]}, {currentYear}</span>
                   </div>
                   <div className="flex justify-between items-center px-4 md:px-6 py-4 border-b border-black/5">
                     <span className="text-xs md:text-sm text-black/40">Horario</span>
@@ -531,12 +521,12 @@ export default function Booking() {
                   <div className="flex justify-between items-center px-4 md:px-6 py-4 bg-black/[0.015]">
                     <span className="text-xs md:text-sm text-black/40">Ubicación</span>
                     <a 
-                      href="https://maps.app.goo.gl/wcVpfwFbV5ToMKSh6" 
+                      href={location.maps_url} 
                       target="_blank" 
                       rel="noopener noreferrer"
                       className="text-xs md:text-sm font-medium text-black underline decoration-black/30 underline-offset-4 hover:decoration-black transition-colors text-right"
                     >
-                      Caseros 181, Villa Cura Brochero
+                      {location.address}
                     </a>
                   </div>
                 </div>
@@ -573,16 +563,16 @@ export default function Booking() {
                 </motion.div>
                 <h3 className="text-xl font-bold font-[family-name:var(--font-syne)] text-black" style={{ marginBottom: '12px' }}>Turno Confirmado</h3>
                 <p className="text-sm text-black text-center font-[family-name:var(--font-space)]" style={{ marginBottom: '2px' }}>
-                  {selectedDate} de {monthNames[currentMonth]} a las {selectedTime} hs
+                  {selectedDate} de {MONTH_NAMES[currentMonth]} a las {selectedTime} hs
                 </p>
                 <a 
-                  href="https://maps.app.goo.gl/wcVpfwFbV5ToMKSh6" 
+                  href={location.maps_url} 
                   target="_blank" 
                   rel="noopener noreferrer"
                   className="text-sm font-medium text-black underline decoration-black/30 underline-offset-4 hover:decoration-black transition-colors text-center block"
                   style={{ marginBottom: '24px' }}
                 >
-                  Caseros 181, Villa Cura Brochero
+                  {location.address}
                 </a>
                 <p className="text-sm text-black text-center" style={{ marginBottom: '20px' }}>¡Te esperamos, {clientName}!</p>
                 <button

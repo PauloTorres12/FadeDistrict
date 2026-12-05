@@ -1,7 +1,7 @@
 'use client';
 
 import { motion, useScroll, useTransform } from 'framer-motion';
-import { useRef, useEffect, useState } from 'react';
+import { useRef } from 'react';
 
 export default function Hero() {
   const containerRef = useRef<HTMLElement>(null);
@@ -27,7 +27,7 @@ export default function Hero() {
     }),
   };
 
-  const title = 'FADE DISTRIC';
+  const title = 'FADE DISTRICT';
 
   return (
     <section

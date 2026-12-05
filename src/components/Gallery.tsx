@@ -2,6 +2,7 @@
 
 import { motion } from 'framer-motion';
 import { useEffect, useState } from 'react';
+import Image from 'next/image';
 import { supabase } from '@/lib/supabase';
 
 interface GalleryItem {
@@ -10,6 +11,13 @@ interface GalleryItem {
   src: string;
   alt: string;
   span: string;
+}
+
+interface GalleryRow {
+  position: number | string;
+  media_type: 'image' | 'video';
+  src_url: string;
+  alt: string;
 }
 
 const DEFAULT_ITEMS: GalleryItem[] = [
@@ -32,13 +40,14 @@ export default function Gallery() {
         .order('position', { ascending: true });
 
       if (data && data.length > 0) {
+        const rows = data as GalleryRow[];
         const merged = DEFAULT_ITEMS.map(defaultItem => {
-          const uploaded = data.find((item: any) => String(item.position) === defaultItem.id);
+          const uploaded = rows.find((item) => String(item.position) === defaultItem.id);
           
           if (uploaded) {
             return {
               ...defaultItem,
-              type: uploaded.media_type as 'image' | 'video',
+              type: uploaded.media_type,
               src: uploaded.src_url,
               alt: uploaded.alt,
               // IMPORTANTE: Mantenemos el span de defaultItem (el código)
@@ -115,11 +124,12 @@ export default function Gallery() {
                   autoPlay
                 />
               ) : (
-                <img
+                <Image
                   src={item.src}
                   alt={item.alt}
-                  className="absolute inset-0 w-full h-full object-cover object-center transition-transform duration-700"
-                  loading="lazy"
+                  fill
+                  sizes="(max-width: 768px) 50vw, 33vw"
+                  className="object-cover object-center transition-transform duration-700"
                 />
               )}
             </motion.div>

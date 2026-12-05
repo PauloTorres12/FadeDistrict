@@ -3,21 +3,6 @@
 @theme inline {
   --color-background: #ffffff;
   --color-foreground: #000000;
-  --color-soft-white: #f8f8f8;
-  --color-soft-gray: #f2f2f2;
-  --color-light-gray: #e8e8e8;
-  --color-mid-gray: #d0d0d0;
-  --color-gray-400: #888888;
-  --color-gray-500: #666666;
-  --color-gray-600: #444444;
-  --color-gray-700: #333333;
-  --color-gray-800: #222222;
-  --color-gray-900: #111111;
-  --color-black: #000000;
-  --color-black-soft: rgba(0, 0, 0, 0.9);
-  --color-black-muted: rgba(0, 0, 0, 0.6);
-  --color-black-subtle: rgba(0, 0, 0, 0.12);
-  --color-black-ghost: rgba(0, 0, 0, 0.04);
   --font-syne: 'Syne', sans-serif;
   --font-space: 'Space Grotesk', sans-serif;
 }
@@ -84,51 +69,6 @@ html.lenis, html.lenis body {
   color: #000;
 }
 
-/* ============ GLITCH EFFECT (SUBTLE) ============ */
-@keyframes glitch-1 {
-  0%, 100% { clip-path: inset(0 0 95% 0); transform: translate(0); }
-  25% { clip-path: inset(40% 0 50% 0); transform: translate(-1px, 1px); }
-  50% { clip-path: inset(70% 0 20% 0); transform: translate(1px, -1px); }
-  75% { clip-path: inset(20% 0 70% 0); transform: translate(-1px, 0); }
-}
-
-@keyframes glitch-2 {
-  0%, 100% { clip-path: inset(95% 0 0 0); transform: translate(0); }
-  30% { clip-path: inset(50% 0 30% 0); transform: translate(1px, -1px); }
-  60% { clip-path: inset(30% 0 50% 0); transform: translate(-1px, 1px); }
-}
-
-.glitch-container {
-  position: relative;
-  display: inline-block;
-}
-
-.glitch-container::before,
-.glitch-container::after {
-  content: attr(data-text);
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  font-family: inherit;
-  font-size: inherit;
-  font-weight: inherit;
-  letter-spacing: inherit;
-  line-height: inherit;
-  pointer-events: none;
-}
-
-.glitch-container::before {
-  color: rgba(0, 0, 0, 0.4);
-  animation: glitch-1 6s infinite linear;
-}
-
-.glitch-container::after {
-  color: rgba(0, 0, 0, 0.25);
-  animation: glitch-2 5s infinite linear;
-}
-
 /* ============ NOISE TEXTURE ============ */
 .noise-overlay {
   position: fixed;
@@ -160,25 +100,8 @@ html.lenis, html.lenis body {
 }
 
 /* ============ GRADIENT BACKGROUNDS ============ */
-.gradient-radial {
-  background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.02) 0%, transparent 70%);
-}
-
 .gradient-section {
   background: linear-gradient(180deg, #ffffff 0%, #f8f8f8 50%, #ffffff 100%);
-}
-
-/* ============ SKELETON LOADING ============ */
-@keyframes skeleton-pulse {
-  0% { opacity: 0.06; }
-  50% { opacity: 0.12; }
-  100% { opacity: 0.06; }
-}
-
-.skeleton {
-  background: rgba(0, 0, 0, 0.06);
-  border-radius: 8px;
-  animation: skeleton-pulse 1.5s ease-in-out infinite;
 }
 
 /* ============ BUTTON BASE ============ */
@@ -255,45 +178,6 @@ html.lenis, html.lenis body {
   .container-fluid {
     padding: 0 80px;
   }
-}
-
-/* ============ PROCESSING ANIMATION ============ */
-@keyframes spin {
-  to { transform: rotate(360deg); }
-}
-
-.spinner {
-  width: 20px;
-  height: 20px;
-  border: 2px solid rgba(0, 0, 0, 0.2);
-  border-top-color: #000;
-  border-radius: 50%;
-  animation: spin 0.6s linear infinite;
-}
-
-/* ============ DRAG ZONE ============ */
-.dropzone {
-  border: 2px dashed rgba(0, 0, 0, 0.12);
-  transition: all 0.3s ease;
-}
-
-.dropzone:hover,
-.dropzone.active {
-  border-color: rgba(0, 0, 0, 0.3);
-  background: rgba(0, 0, 0, 0.02);
-}
-
-/* ============ SVG TRACE ANIMATION ============ */
-@keyframes svg-trace {
-  to {
-    stroke-dashoffset: 0;
-  }
-}
-
-.svg-trace path {
-  stroke-dasharray: 1000;
-  stroke-dashoffset: 1000;
-  animation: svg-trace 2s ease forwards;
 }
 
 /* ============ SCROLLBAR HIDE ============ */

@@ -4,6 +4,7 @@ import { motion } from 'framer-motion';
 import { useState, useEffect, useCallback } from 'react';
 import { Clock, Loader2 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import { MONTH_NAMES, DAY_NAMES, formatDateToKey } from '@/lib/dates';
 
 interface Slot {
   id: string;
@@ -24,19 +25,6 @@ function getNextTwoWeeks(): Date[] {
   return dates;
 }
 
-function formatDateKey(date: Date): string {
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, '0');
-  const d = String(date.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
-}
-
-const dayNames = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
-const monthNames = [
-  'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
-  'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre',
-];
-
 const HOURS = Array.from({ length: 17 }, (_, i) => {
   const h = i + 7;
   return `${String(h).padStart(2, '0')}:00`;
@@ -50,13 +38,13 @@ export default function AdminHorarios() {
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
-  const dateKey = formatDateKey(selectedDate);
+  const dateKey = formatDateToKey(selectedDate);
   const slots = allSlots.filter((s) => s.date === dateKey);
 
   const fetchAllSlots = useCallback(async (showLoader = false) => {
     if (showLoader) setLoading(true);
-    const startDate = formatDateKey(dates[0]);
-    const endDate = formatDateKey(dates[dates.length - 1]);
+    const startDate = formatDateToKey(dates[0]);
+    const endDate = formatDateToKey(dates[dates.length - 1]);
 
     const { data, error } = await supabase
       .from('available_slots')
@@ -140,9 +128,9 @@ export default function AdminHorarios() {
 
         <div className="flex overflow-x-auto md:grid md:grid-cols-7 gap-3 md:gap-4 pb-2 md:pb-0 -mx-2 px-2 md:mx-0 md:px-0 scrollbar-hide" style={{ paddingTop: '16px' }}>
           {dates.map((date) => {
-            const key = formatDateKey(date);
+            const key = formatDateToKey(date);
             const isSelected = key === dateKey;
-            const isToday = key === formatDateKey(new Date());
+            const isToday = key === formatDateToKey(new Date());
             const slotCount = slotsPerDate[key] || 0;
 
             return (
@@ -156,13 +144,13 @@ export default function AdminHorarios() {
                 }`}
               >
                 <span className={`text-[10px] uppercase tracking-wider mb-1 ${isSelected ? 'text-white/60' : 'text-black/30'}`}>
-                  {dayNames[date.getDay()]}
+                  {DAY_NAMES[date.getDay()]}
                 </span>
                 <span className={`text-lg font-bold font-[family-name:var(--font-syne)] ${isSelected ? 'text-white' : ''}`}>
                   {date.getDate()}
                 </span>
                 <span className={`text-[9px] mt-1 ${isSelected ? 'text-white/50' : 'text-black/20'}`}>
-                  {monthNames[date.getMonth()].slice(0, 3)}
+                  {MONTH_NAMES[date.getMonth()].slice(0, 3)}
                 </span>
                 {slotCount > 0 && (
                   <span className={`absolute -top-1 -right-1 w-5 h-5 rounded-full text-[9px] font-bold flex items-center justify-center ${
@@ -185,7 +173,7 @@ export default function AdminHorarios() {
         <div className="flex items-center justify-between mb-8">
           <div>
             <h3 className="text-base md:text-lg font-semibold font-[family-name:var(--font-syne)]">
-              {dayNames[selectedDate.getDay()]} {selectedDate.getDate()} de {monthNames[selectedDate.getMonth()]}
+              {DAY_NAMES[selectedDate.getDay()]} {selectedDate.getDate()} de {MONTH_NAMES[selectedDate.getMonth()]}
             </h3>
             <p className="text-sm text-black/30 mt-1">
               {slots.length} turno{slots.length !== 1 ? 's' : ''} habilitado{slots.length !== 1 ? 's' : ''}
